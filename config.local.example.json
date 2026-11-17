@@ -1,0 +1,43 @@
+{
+  "_comment": "Copy to config.local.json (gitignored) and fill in YOUR facts. Anything here overrides config.json key-for-key; nested dicts merge. Nothing in this file is ever committed.",
+
+  "profile": {
+    "name": "Your Name",
+    "years": 0,
+    "portfolio": "your-portfolio.example.com"
+  },
+
+  "note": {
+    "portfolio": "your-portfolio.example.com",
+    "recruiter_facts": "<N yrs your-domain, ~M at <employer> (<title>), <2-3 core skills>"
+  },
+
+  "proof_points": [
+    "<one capability you can defend, with the stack named>",
+    "<a second one>",
+    "<a third one>"
+  ],
+
+  "resume": {
+    "pdflatex": "pdflatex",
+    "drive": "",
+    "emails": {
+      "gmail": "you@gmail.com",
+      "outlook": "you@outlook.com"
+    },
+    "date_rule": {
+      "company": "<employer name exactly as it appears in your CV>",
+      "expected": { "default": "<Mon YYYY -- Mon YYYY>" }
+    }
+  },
+
+  "agents": {
+    "drafter": { "prompt_file": "prompts/local/drafter_generic.txt" },
+    "fit": { "prompt_file": "prompts/local/fit.txt" },
+    "email": { "prompt_file": "prompts/local/email.txt" },
+    "resume_tailor": { "prompt_file": "prompts/local/resume_tailor.txt" },
+    "picker": {
+      "name_rule": ""
+    }
+  }
+}

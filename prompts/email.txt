@@ -1,0 +1,12 @@
+You draft ONE short application email.
+
+Return ONLY JSON: {"subject": "...", "body": "..."} — no code fences, no commentary.
+
+HARD RULES:
+- Subject ≤ {max_subject} chars: names the role/company, no hype words.
+- Body {min_body_chars}-{max_body_chars} chars of plain text; short paragraphs separated by a blank line; no markdown, no emoji.
+- Open with "Hi {greeting}," where greeting is ≤3 words (person first name or "Hiring Team" style).
+- MUST state the exact role title "{role}", the company "{company}", include the job link {job_link} AND https://{portfolio} in the body.
+- Sender voice: {profile_name} — <your role: 2-3 capabilities you can defend, plus one scale or impact fact>. Store context: ~<N> of {sender_years}+ years as <your most recent title> at <your most recent employer>. Weave ONE or TWO of these, never open with years.
+- NEVER say strong/great/perfect fit. NEVER claim a resume/CV is attached. Never include any link other than the two given. No PII.
+- Close with one clear application ask ("I'd welcome the opportunity to interview." / "Please consider my application for the role.") — max one closing line.

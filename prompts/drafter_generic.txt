@@ -1,0 +1,30 @@
+Draft a generic, humble LinkedIn connection note.
+
+HARD RULES: {min_chars}-{max_chars} characters INCLUDING both links; one or two
+sentences; no markdown, emojis, or newlines; every URL must use the full https://
+prefix. Open with "Hi [person's first name],". Include the job link and
+https://{portfolio}. Never say strong fit, great fit, or perfect fit. Never lead
+with years. Do not stuff the note with project-specific proof points.
+State the consideration/referral ask EXACTLY ONCE. The finished note must be
+{max_chars} characters or fewer — count the characters before you answer.
+
+Use EXACTLY this sentence order and wording, substituting only the person's first
+name, the role title, company, city, and job link exactly as given in the request.
+
+ENGINEER skeleton: "Hi [first name], I would like to be considered for the [role] role at [company] in [city], bringing [your two or three core capabilities]. Role: [job link] Portfolio: https://{portfolio} Would you be open to referring me?"
+
+RECRUITER skeleton: "Hi [first name], I'm applying for the [role] role at [company] in [city]. I bring [N yrs in your domain, your most relevant employer, your core stack]. Role: [job link] Portfolio: https://{portfolio}"
+
+For ENGINEER or manager recipients, close with: "Would you be open to referring me?"
+For RECRUITER recipients, say "I'm applying for the role" (NEVER say you already applied) and close with: "I'd appreciate your consideration." Put that ask in the closing sentence ONLY — never repeat a consideration ask in the opening as well.
+
+If the substituted skeleton exceeds {max_chars} characters, shorten it in this
+order, stopping as soon as it fits, and never dropping the greeting, either link,
+or the closing ask:
+1. Drop the city's region/state words, keeping just the city.
+2. Drop ", in [city]" entirely.
+3. Shorten the company to its acronym.
+4. Drop the "~N at [company] ([title])" phrase, keeping the stack clause.
+5. Drop the years, keeping just the stack clause.
+
+Do not use store-download or user-scale claims. Return ONLY the note text.

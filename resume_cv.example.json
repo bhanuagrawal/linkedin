@@ -1,0 +1,119 @@
+{
+  "_comment": "EXAMPLE. Copy to resume_cv.json (gitignored) and replace every fact with your own. This file is the single source of truth for the rendered CV: the renderer reads ONLY this, and every bullet is tagged so the tailor can reorder/select by JD relevance. keep = retention priority when a page overflows (higher survives). Never invent a number here.",
+
+  "profile": {
+    "name": "Your Name",
+    "phone": "+00-0000000000",
+    "email_primary": "you@gmail.com",
+    "email_secondary": "you@outlook.com",
+    "linkedin_url": "https://www.linkedin.com/in/your-handle/",
+    "linkedin_label": "linkedin.com/in/your-handle",
+    "github_url": "https://github.com/your-handle",
+    "github_label": "github.com/your-handle",
+    "portfolio": "your-portfolio.example.com"
+  },
+
+  "summaries": {
+    "generic": "Senior engineer with N years on high-traffic products, owning architecture end to end: modularization, performance and mentoring. Most recent work is <your standout project>, shipped in a production app used by <who>.",
+    "kmp": "Senior engineer with N years across native and cross-platform work using Kotlin Multiplatform. Shipped shared modules in production and a KMP app on the Play Store. Strong on Clean Architecture, Coroutines and Flow, Ktor, testing and CI/CD.",
+    "all-roles": "Senior software engineer with N years building high-traffic products end to end. Strong on architecture, modularization and clean code across the stack, with recent work on <your standout project>.",
+    "reduced": "Engineer with N+ years building large-scale consumer apps, strong in Kotlin, Jetpack Compose, modular architecture (MVVM/MVI/Clean), concurrency, testing and CI/CD. Hands-on individual contributor who ships polished mobile products."
+  },
+
+  "education": {
+    "institution": "Your University",
+    "dates": "Aug 20XX -- Jul 20XX",
+    "degree": "Bachelor of Technology in Computer Science; CGPA: X.X/10",
+    "location": "Your City, Country"
+  },
+
+  "experience": [
+    {
+      "id": "current",
+      "company": "Current Employer",
+      "title": "Senior Engineer",
+      "title_variants": { "reduced": "Senior Engineer (Android)" },
+      "location": "Your City, Country",
+      "location_flip": "Other City, Country",
+      "dates": "Aug 20XX -- Mon 20XX",
+      "bullets": [
+        {
+          "id": "cur-ownership",
+          "text": "Owned the flagship client end to end: architecture, a pre-fetch sync that cut cold-open latency, around N% unit test coverage and crash/ANR guards.",
+          "keep": 92,
+          "tags": ["android", "architecture", "performance", "testing"]
+        },
+        {
+          "id": "cur-standout",
+          "text": "Independently built <the one thing you want to be asked about first>: <what it does for the user>, shipped in a production app.",
+          "keep": 90,
+          "tags": ["ai", "on-device", "product"]
+        },
+        {
+          "id": "cur-ui",
+          "text": "Rebuilt a core screen with Jetpack Compose and Clean Architecture, cutting render time and simplifying feature rollouts via clearer domain boundaries.",
+          "keep": 70,
+          "tags": ["compose", "ui", "architecture"]
+        }
+      ]
+    },
+    {
+      "id": "previous",
+      "company": "Previous Employer",
+      "title": "Engineer",
+      "title_variants": {},
+      "location": "Your City, Country",
+      "dates": "Mon 20XX -- Mon 20XX",
+      "bullets": [
+        {
+          "id": "prev-scale",
+          "text": "Built features for an app with <N>+ users at <N>% stability, owning the release train and staged rollouts.",
+          "keep": 88,
+          "tags": ["scale", "release", "android"]
+        },
+        {
+          "id": "prev-platform",
+          "text": "Shipped a platform layer that let third-party teams plug features in without central changes (contracts, sandboxing, integration APIs).",
+          "keep": 80,
+          "tags": ["platform", "architecture"]
+        }
+      ]
+    }
+  ],
+
+  "projects": [
+    {
+      "id": "side-project",
+      "name": "Side Project",
+      "stack": "Kotlin, Compose, on-device AI",
+      "dates": "20XX -- Present",
+      "keep": 85,
+      "bullet": "Solo-built and shipped <what it does> to the Play Store; <the interesting engineering constraint you solved>.",
+      "tags": ["kmp", "compose", "ai"]
+    }
+  ],
+
+  "skills": [
+    {
+      "id": "languages",
+      "label": "Languages",
+      "text": "Kotlin, Java, <others>",
+      "tags": ["kotlin", "java"]
+    },
+    {
+      "id": "android",
+      "label": "Android",
+      "text": "Jetpack Compose, Hilt, Room, Coroutines/Flow, WorkManager, Retrofit",
+      "tags": ["android", "compose"]
+    },
+    {
+      "id": "tooling",
+      "label": "Tooling",
+      "text": "Gradle, CI/CD, JUnit/Mockito, Firebase Crashlytics, staged rollouts",
+      "tags": ["testing", "ci"]
+    }
+  ],
+
+  "skill_orders": {},
+  "project_orders": {}
+}

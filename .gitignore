@@ -1,0 +1,31 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.egg-info/
+state
+state/
+.venv
+.venv/
+.claude/
+output/
+
+.playwright-mcp/
+
+# secrets
+.env
+
+# ---- personal data: never commit (see config.local.example.json) ----------
+# your private config overlay (name, portfolio, proof points, emails, Drive)
+config.local.json
+# your tailored prompts / house rules that name real employers
+prompts/local/
+# runtime state: outreach ledger and the job tracker
+ledger.md
+jobs.csv
+# your CV: structured source, plain copy, and the hypothetical variant
+resume_cv.json
+resume_cv_hypothetical.json
+cv.md
+
+# secrets
+.env

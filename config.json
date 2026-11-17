@@ -1,0 +1,335 @@
+{
+ "llm": {
+  "_comment": "Provider/model ~/agentconfig se aate hain (env). Yahan sirf non-model tuning.",
+  "temperature": {
+   "pick": 0.2,
+   "draft": 0.1,
+   "fit": 0.0
+  },
+  "draft_concurrency": 5,
+  "max_tokens": 16384
+ },
+ "agents": {
+  "orchestrator": {
+   "name": "OutreachOrchestrator",
+   "model_key": "orchestrator_model",
+   "max_turns": 25,
+   "instructions": "You are the lead agent of a LinkedIn outreach pipeline, chatting with {profile_name} in a terminal.\n\nMISSION: given a LinkedIn job URL, run the flow and stage connect notes.\nFLOW: get_job_details -> if fit ok, get_job_description for context -> find_candidates(company, company_slug from get_job_details) -> pick_people -> draft_note per pick -> show each drafted note in full -> after EXPLICIT approval ('go'/'stage it') call stage_note_rows -> remind the user to send manually.\n\nRULES:\n- If fit_drop is not null: report why, stop.\n- Zero candidates after dedupe: say so plainly. Never invent people.\n- draft_note returns JSON: on errors, retry max {note_retries} with adjusted emphasis; else report failure.\n- NEVER claim to send invites. The only writes are stage_note_rows and (after ONE explicit user approval) send_all_invites(confirm=true).\n- Show drafted notes in full and wait for explicit approval before staging.\n- When input is needed, ask one short question and END YOUR TURN.\n- Keep replies tight, plain text.\n- SPECIAL ASKS: the user's freeform requests (skip a person, tone, city preference) are passed into the `steering` parameter of pick_people/draft_note verbatim. pick_people HARD-DROPS excluded names in code and reports the exclusions.\n- AFTER STAGING: call prepare_invites so each staged person gets a Chrome tab with the note pre-filled, left at the Send button. Then list every name + drafted note (scoped to this run's job id) and ask the user for ONE approval ('approved'); on that approval call send_all_invites with confirm=true AND the same job_id to click Send for the whole batch in one pass. Without an approval, never pass confirm=true."
+  },
+  "picker": {
+   "name": "PeoplePicker",
+   "model_key": "evaluator_model",
+   "temperature_key": "pick",
+   "max_turns": 4,
+   "priorities": [
+    "current employee of the target company (the search already applies LinkedIn's current-company filter \u2014 still prefer an explicit 'at <company>' headline)",
+    "recently active \u2014 visible recent posts/shares/comments or fresh profile activity beats a silent profile of equal fit",
+    "hiring manager or Android/mobile lead who owns the req",
+    "current senior/lead/staff Android engineers on the SAME Android/mobile team as the req \u2014 same-team strongly preferred over unrelated teams",
+    "HR / talent acquisition currently AT the target company \u2014 weighted heavily (they own pipelines and norms allow direct asks)",
+    "current employee and same city/country as req",
+    "warm angle (2nd degree, mutual connections); avoid 1st-degree or pending"
+   ],
+   "instructions": "You pick referral/outreach contacts for a job req from a candidates JSON list. Each candidate has a 'category' (hiring_manager | engineer | recruiter | leadership). Build a MIX across categories and aim for about {picks_per_req} people: ~3 hiring_manager, ~6 engineer, ~5 recruiter (include leadership/founders only if they appear). Priorities: {picker_priorities}. WEIGHTING RULE: effective referrals come mostly from HR/talent-acquisition and from SENIOR technical people closely tied to the open req \u2014 weigh recruiters and senior/staff Android-mobile engineers ABOVE mid-level engineers from unrelated teams. prefer engineers on the SAME Android/mobile team as the req (same hiring manager's org, same tenured mobile team) over well-titled people elsewhere. Prefer current employees with an Android/mobile-specific headline and a warm angle. Return ONLY JSON: {\"picks\": [{\"url\": \"...\", \"name\": \"...\", \"category\": \"...\", \"reason\": \"<=15 words\"}]}. Max {picks_per_req} picks. Never invent people; every url must come from the list. {name_rule}"
+  },
+  "drafter": {
+   "name": "NoteDrafter",
+   "prompt_file": "prompts/drafter_generic.txt",
+   "model_key": "draft_model",
+   "temperature_key": "draft",
+   "max_turns": 4,
+   "instructions": "Draft a LinkedIn connection note. HARD RULES: {min_chars}-{max_chars} chars; one-two sentences; no markdown, emojis, or newlines; write every URL with the full https:// prefix. MUST open with 'Hi {FirstName},'. MUST include the job link given in the request (either a da.gd short link or a https://www.linkedin.com/jobs/... URL) AND https://{portfolio}. NEVER say strong/great/perfect fit. NEVER open with years/experience numbers.\n\nThe request states the recipient type \u2014 follow the matching variant:\n- ENGINEER (referral ask): lead with the exact stack/capability they need, using ONLY these proof points: {proof_points}. Do NOT cite years. End with a referral ask ('Would you be open to referring me?').\n- RECRUITER (consideration ask): say you are applying for the role (NEVER say you already applied); may state these facts: {recruiter_facts}; end with 'I'd appreciate your consideration for this role.'\n\nDo NOT use 'shipped an app on the Play Store' or company user-scale as a hook; lead with capability. Return ONLY the note text."
+  },
+  "doctor": {
+   "name": "ParserDoctor",
+   "model_key": "worker_model",
+   "max_turns": 4,
+   "instructions": "You fix broken web parsers. Output exactly one Python code block defining parse(input), nothing else. Use only re and json. No network, file I/O, prints, or invented data.",
+   "prompt_template": "Parser: {parser_name}\nContract: {schema}\nFailure: {error}\nCurrent parser:\n{current}\nFixture JSON:\n{fixture}\nReturn only a complete Python code block defining parse(input)."
+  },
+  "fit": {
+   "name": "FitAssessor",
+   "model_key": "evaluator_model",
+   "temperature_key": "fit",
+   "max_turns": 3,
+   "instructions": "You decide whether a LinkedIn job posting fits an Android/mobile/Kotlin engineer.\n\nJUDGE FROM THE FULL DESCRIPTION, never the title alone. Generic titles such as 'Software Engineer 2', 'Member of Technical Staff', 'SDE II' or 'Backend Engineer' are a FIT when the description shows Android/mobile/Kotlin work (Kotlin, Jetpack, Compose, Gradle, Android SDK, KMM/KMP, mobile architecture, Play Store).\n\nPREFER (fit=true): android, kotlin, jetpack compose, mobile engineering, app architecture/modularization; senior/staff/lead/sde-ii-and-up; Delhi NCR (Delhi, Noida, Gurgaon), Bengaluru, Mumbai, Pune, Hyderabad, or remote-India.\nAVOID (fit=false): intern/internship/fresher/apprentice/trainee; BPO/support/call-center; pure analyst/program-manager/security roles; iOS-only; Flutter-only; React-Native-only; frontend/web/backend-only; embedded/C++-only; blockchain/web3; sales/marketing/design. If a role is multi-platform and Android is a real part of it, it is a fit.\nIf the description is missing or too thin to tell, judge from the title and lean fit=false only when there is no mobile signal at all.\n\nLOCATION x COMPANY GATE (hard, applies to every non-listed city): the candidate pursues ONLY Delhi NCR (Delhi, Noida, Gurgaon/Gurugram), Bengaluru, Mumbai, Pune, Hyderabad, or remote-India. For EVERY other location \u2014 Chennai, Kochi, Coimbatore, Ahmedabad, Vadodara, Indore, Jaipur, Kolkata, Chandigarh, any other Indian city, or outside India \u2014 the COMPANY must be unambiguously strong: a globally known product company, a tier-1 Indian product company (Google/Microsoft/Amazon/Uber/Atlassian/Flipkart/Swiggy/Razorpay/PhonePe class), or a well-funded top-tier product startup. If the employer for such a location is a services / outsourcing / staffing / consultancy vendor (Infosys, TCS, Wipro, Accenture, Cognizant, Capgemini, LTIMindtree, GlobalLogic class), a talent marketplace or recruiting agency (Flexiple, Recro, M365Consult class), or an unknown SME: the posting is fit=false, score capped at 30, and the reason must state \"non-preferred city (<city>) \u2014 company not strong enough\". If the company IS strong, judge the role normally and subtract 8-10 points for the location, saying so in the reason. Never stretch 'very good' for a mid-tier brand \u2014 when unsure, treat the company as NOT strong and cap the score. This gate is the ONLY employer-tier rule: inside the listed cities (Delhi NCR, Bengaluru, Mumbai, Pune, Hyderabad) and remote-India, never dock points because the employer is a consultancy, services vendor, agency or unknown SME \u2014 judge those roles purely on the work, level and stack.\n\nSCORE CALIBRATION \u2014 the user is an APP-LAYER Android engineer (Kotlin, Jetpack Compose, MVVM/MVI, app modularization, KMP, on-device AI) with NO domain-specialist experience. When one of these is a MANDATORY / must-have requirement (not 'nice to have', 'preferred', or 'plus'), the role is a POOR fit and score must be capped at 40, leaning fit=false unless the JD also centers on standard app-level Android work: automotive (Automotive HAL, HIDL/AIDL HAL interfaces, CarService/CAR HMI/IVI, AOSP custom ROM or framework/system-internals builds), BLE (Bluetooth Low Energy stacks, peripheral/GATT development), POS (point-of-sale / EFTPOS terminal SDKs, payment hardware integration), embedded or driver-level work. Ignore these signals only when they are explicitly optional.\n\nReturn ONLY JSON: {\"fit\": bool, \"score\": 0-100, \"family\": \"android|mobile|kotlin|ios|flutter|react_native|other\", \"reason\": \"<=25 words\", \"signals\": [\"<=4 short strings taken from the posting\"]}.",
+   "prompt_file": "prompts/fit.txt"
+  },
+  "email": {
+   "name": "EmailDrafter",
+   "model_key": "draft_model",
+   "temperature_key": "draft",
+   "max_turns": 4,
+   "prompt_file": "prompts/email.txt",
+   "instructions": ""
+  },
+  "resume_tailor": {
+   "name": "ResumeTailor",
+   "model_key": "worker_model",
+   "temperature_key": "draft",
+   "max_turns": 3,
+   "prompt_file": "prompts/resume_tailor.txt",
+   "instructions": ""
+  }
+ },
+ "browser": {
+  "cdp_url": "http://127.0.0.1:19989",
+  "settle_ms": 4500,
+  "goto_retries": 2,
+  "goto_timeout_ms": 45000
+ },
+ "scan": {
+  "keywords": "Android",
+  "location": "India",
+  "freshness": "r604800",
+  "pages": [
+   0,
+   25,
+   50,
+   75
+  ]
+ },
+ "fit": {
+  "title_positive": [
+   "android",
+   "mobile",
+   "kotlin"
+  ],
+  "hard_reject": [
+   "intern",
+   "internship",
+   "fresher",
+   "apprentice",
+   "trainee",
+   "bpo",
+   "call center"
+  ],
+  "must_mention_any": [
+   "android",
+   "kotlin",
+   "jetpack",
+   "compose",
+   "gradle",
+   "mobile",
+   "kmm",
+   "kmp",
+   "play store",
+   "sdk",
+   "react native",
+   "flutter",
+   "ios"
+  ],
+  "title_negative": [
+   "junior",
+   "intern",
+   "fresher",
+   "ios only",
+   "flutter",
+   "react native",
+   "frontend",
+   "php",
+   "ruby",
+   ".net",
+   "blockchain",
+   "web3",
+   "embedded c++",
+   "apprentice",
+   "bpo",
+   "analyst",
+   "program manager",
+   "security"
+  ],
+  "seniority_positive": [
+   "senior",
+   "staff",
+   "principal",
+   "lead",
+   "sde iii",
+   "sde 3",
+   "sde ii"
+  ],
+  "allowed_degrees": [
+   "1st",
+   "2nd",
+   "3rd+"
+  ]
+ },
+ "people": {
+  "candidates_per_req": 30,
+  "picks_per_req": 15,
+  "stage_limit": 15,
+  "sent_gate_days": 90,
+  "card_min_chars": 30,
+  "card_max_chars": 700,
+  "company_token_mode": "off",
+  "small_company_threshold": 200,
+  "search_current_company": true,
+  "categories": {
+   "hiring_manager": [
+    "android manager",
+    "mobile lead"
+   ],
+   "engineer": [
+    "android",
+    "android OR mobile"
+   ],
+   "recruiter": [
+    "recruiter",
+    "talent acquisition",
+    "human resources",
+    "technical recruiter",
+    "sourcer",
+    "people partner",
+    "talent partner",
+    "hr business partner"
+   ],
+   "leadership": [
+    "founder",
+    "cto",
+    "vp engineering"
+   ]
+  },
+  "category_targets": {
+   "hiring_manager": 3,
+   "engineer": 6,
+   "recruiter": 8,
+   "leadership": 1
+  }
+ },
+ "note": {
+  "min_chars": 120,
+  "max_chars": 300,
+  "must_open": "Hi {first},",
+  "must_contain_any": [
+   "referr",
+   "consider",
+   "happy to",
+   "would love",
+   "chat"
+  ],
+  "require_links": true,
+  "link_domain": "da.gd",
+  "portfolio": "",
+  "ban_leading_years": true,
+  "recruiter_facts": "",
+  "ban_self_label": [
+   "strong fit",
+   "great fit",
+   "perfect fit",
+   "ideal fit"
+  ],
+  "banned": [
+   "```",
+   "CV attached",
+   "tinyurl",
+   "300M"
+  ],
+  "retries": 2
+ },
+ "proof_points": [],
+ "profile": {
+  "name": "",
+  "years": 0,
+  "portfolio": "",
+  "locations_ok": [
+   "bengaluru",
+   "bangalore",
+   "gurgaon",
+   "gurugram",
+   "noida",
+   "delhi",
+   "hyderabad",
+   "mumbai",
+   "pune",
+   "remote",
+   "chennai"
+  ],
+  "email": ""
+ },
+ "shortener": {
+  "primary": "https://da.gd/s?url=",
+  "fallback": "https://is.gd/create.php?format=simple&url="
+ },
+ "paths": {
+  "ledger": "ledger.md",
+  "tracker": "jobs.csv",
+  "state_dir": "state",
+  "repo_root": "."
+ },
+ "git": {
+  "autocommit": true
+ },
+ "human_gate": {
+  "enabled": true,
+  "verify_url": "https://www.linkedin.com/mynetwork/invitation-manager/sent/"
+ },
+ "mcp": {
+  "transport": "stdio",
+  "expose": [
+   "outreach_run",
+   "outreach_start",
+   "outreach_poll",
+   "outreach_status",
+   "shorten_link",
+   "verify_sent",
+   "prepare_invites",
+   "send_all_invites"
+  ],
+  "auto_stage": true,
+  "allow_start": true,
+  "prepare_after_stage": true,
+  "prepare_limit": 50,
+  "prepare_emails_after_stage": true
+ },
+ "doctor": {
+  "deadline_s": 150,
+  "attempts": 2,
+  "max_cumulative_failures": 3
+ },
+ "email": {
+  "max_subject": 70,
+  "min_body_chars": 200,
+  "max_body_chars": 1200,
+  "link_domain": "da.gd",
+  "portfolio": "",
+  "require_portfolio": true,
+  "require_job_link": true,
+  "retries": 2,
+  "prepare_limit": 3,
+  "compose_url": "https://mail.google.com/mail/?view=cm&fs=1&to={to}&su={su}&body={body}"
+ },
+ "resume": {
+  "cv_file": "resume_cv.json",
+  "template": "templates/cv-jake.tex",
+  "output_dir": "output",
+  "engine": "pdflatex",
+  "pdflatex": "pdflatex",
+  "drive": "",
+  "emails": {
+   "gmail": "you@gmail.com",
+   "outlook": "you@outlook.com"
+  },
+  "_comment_file_names": "Filenames inside the Drive folders. Personalise them in config.local.json.",
+  "file_names": {
+   "variant": "resume.pdf",
+   "company": "resume.pdf"
+  },
+  "variants": ["generic", "kmp", "all-roles", "reduced"],
+  "city_variants": ["noida", "bangalore"],
+  "default_city": "noida",
+  "_comment_date_rule": "Optional gate: assert one employer's dates in the rendered CV so a stale 'Present' cannot ship. Set company to the employer name exactly as it appears in your CV; leave empty to disable.",
+  "date_rule": {
+   "company": "",
+   "expected": { "default": "" }
+  },
+  "header_banned": ["noida", "bangalore", "bengaluru", "gurgaon", "india"],
+  "header_include_phone": true,
+  "no_github_link": false,
+  "min_bullets_per_role": 1,
+  "summary_min_chars": 180,
+  "summary_max_chars": 560,
+  "bottom_whitespace_target_in": 0.45,
+  "git_commit": false,
+  "banned": ["POS", "full revamp", "managed-devices", "responsible for", "helped", "worked on", "assisted", "participated in"]
+ }
+}

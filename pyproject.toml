@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linkedin-outreach-mcp"
+version = "0.1.0"
+description = "LinkedIn outreach pipeline with stage-only workflows and explicit one-time requests"
+requires-python = ">=3.12"
+dependencies = [
+  "mcp>=2",
+  "playwright",
+  "openai-agents",
+  "openai",
+  "anyio",
+  "rich",
+  "prompt_toolkit",
+]
+
+[project.scripts]
+outreach = "cli:main"
+outreach-mcp = "mcp_server:main"
+
+[project.urls]
+# Repository = ""  # set when published
+
+[tool.setuptools]
+py-modules = [
+  "core", "scrape", "evals", "fit", "stage", "shorten", "prepare",
+  "pipeline_headless", "agents_module", "mcp_server", "cli", "doctor",
+  "resume", "resume_cv", "resume_render", "resume_tailor", "resume_evals",
+]
+packages = ["parsers"]
