@@ -84,16 +84,28 @@ ENV_OF_ROLE = {"thinker": "THINKER_LLM_MODEL", "llm": "LLM_MODEL",
                "nothink": "NOTHINK_LLM_MODEL"}
 
 
-def make_llm(model_key: str = "worker_model"):
-    """Model from ~/agentconfig/agentconfig.env (env vars). Yeh code provider
-    badalne pe kabhi nahi badalta."""
-    from openai import AsyncOpenAI
-    from agents import OpenAIChatCompletionsModel, set_tracing_disabled
+def make_llm(model_key: str = "worker_model", *, backend: str | None = None):
+    """Model from ~/agentconfig/agentconfig.env (env vars).
+
+    `backend` (ya LLM_BACKEND env) = claude-sub | openai-compat | fake ho to
+    shared llm_backends se Chat lo aur `BackendModel` se agents.Model bana do.
+    Warna purana OpenAI-compatible raasta hi chalega.
+    """
+    from agents import set_tracing_disabled
 
     set_tracing_disabled(True)
     role = ROLE_OF_KEY.get(model_key, "llm")
     env_name = ENV_OF_ROLE.get(role, "LLM_MODEL")
     qualified = os.environ.get(env_name) or os.environ["LLM_MODEL"]
+
+    chosen = backend or os.environ.get("LLM_BACKEND", "").strip()
+    if chosen:
+        from llm_backends import get_chat
+        from llm_backends.agents_adapter import BackendModel
+        return BackendModel(get_chat(role, backend=chosen))
+
+    from openai import AsyncOpenAI
+    from agents import OpenAIChatCompletionsModel
     client = AsyncOpenAI(
         api_key=os.environ[os.environ["LLM_API_KEY_ENV"]],
         base_url=os.environ["LLM_BASE_URL"],
