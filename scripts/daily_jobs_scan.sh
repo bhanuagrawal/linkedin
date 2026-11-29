@@ -36,10 +36,23 @@ LOG_DIR="$REPO/state/daily-scan"
 mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/$TODAY.log"
 
+# ONE composition root for the agent: agentconfig publishes LLM_BACKEND.
+# `claude-sub` runs the bundled Claude CLI headlessly on the Claude Pro login
+# (no API key, Sonnet by default); anything else keeps OpenCode Go. Swapping
+# back next month is one env change in agentconfig, not a script rewrite.
+CLAUDE_CLI="${CLAUDE_CLI:-$HOME/Generic/.venv-opencode-go-test/lib/python3.15/site-packages/claude_agent_sdk/_bundled/claude}"
+
 cd "$REPO" || exit 1
 {
   echo "=== $(date '+%F %T') — daily jobs-scan (model: ${MODEL_ARGS[*]:-config default})"
-  opencode run "${MODEL_ARGS[@]}" --title "Jobs scan $TODAY" --auto "$PROMPT"
+  if [ "${LLM_BACKEND:-}" = "claude-sub" ]; then
+    CLAUDE_MODEL="${CLAUDE_MODEL:-sonnet}"
+    echo "--- backend: claude-sub (model $CLAUDE_MODEL)"
+    "$CLAUDE_CLI" -p "Use the jobs-scan skill. $PROMPT" \
+      --model "$CLAUDE_MODEL" --permission-mode bypassPermissions
+  else
+    opencode run "${MODEL_ARGS[@]}" --title "Jobs scan $TODAY" --auto "$PROMPT"
+  fi
 } >> "$LOG" 2>&1
 RC=$?
 
