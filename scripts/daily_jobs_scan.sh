@@ -56,11 +56,54 @@ cd "$REPO" || exit 1
       exit 1
     fi
     echo "--- backend: claude-sub (model $CLAUDE_MODEL)"
-    "$CLAUDE_CLI" -p "Use the jobs-scan skill. $PROMPT" \
-      --model "$CLAUDE_MODEL" --permission-mode bypassPermissions
+    # Hosted as its OWN named background Remote Control session ("Jobs scan
+    # <date>", visible in the Claude app / claude.ai/code) so the digest is
+    # readable like an OpenCode session was — same pattern as dev-team's
+    # nightly.sh. JOBS_SCAN_RC=0 (or a failed start) falls back to headless -p.
+    SESSION_NAME="Jobs scan $TODAY"
+    SENTINEL="$LOG_DIR/.done-$TODAY.flag"
+    rm -f "$SENTINEL"
+    BG_ID=""
+    if [ "${JOBS_SCAN_RC:-1}" != "0" ]; then
+      UNATTENDED_NOTE="This is a scheduled, unattended run: nobody will answer a question. Never stop to wait for input or approval; finish with the digest as your final message."
+      # Start from the repo: a --bg session refuses an untrusted folder.
+      OUT=$("$CLAUDE_CLI" --bg --remote-control "$SESSION_NAME" -n "$SESSION_NAME" \
+        --model "$CLAUDE_MODEL" --permission-mode bypassPermissions \
+        --disallowedTools=AskUserQuestion,EnterPlanMode,ExitPlanMode \
+        --append-system-prompt="$UNATTENDED_NOTE" \
+        "Use the jobs-scan skill. $PROMPT When finished, create an empty file at $SENTINEL using your Bash tool." 2>&1)
+      BG_ID=$(printf '%s\n' "$OUT" | sed -nE 's/.*backgrounded · ([0-9a-f]+).*/\1/p' | head -1)
+    fi
+    if [ -n "$BG_ID" ]; then
+      echo "--- session '$SESSION_NAME' id=$BG_ID"
+      waited=0; settled=0
+      while [ ! -f "$SENTINEL" ] && [ "$waited" -lt 3600 ]; do
+        sleep 10; waited=$((waited + 10))
+        st=$("$CLAUDE_CLI" agents --json 2>/dev/null | python3 -c '
+import json, sys
+for a in json.load(sys.stdin):
+    if a.get("id") == sys.argv[1]:
+        print(a.get("state") or ""); break
+' "$BG_ID" 2>/dev/null)
+        [ -z "$st" ] && break
+        if [ "$st" = "done" ]; then settled=$((settled + 1)); else settled=0; fi
+        [ "$settled" -ge 3 ] && break
+      done
+      "$CLAUDE_CLI" logs "$BG_ID" 2>&1 | tail -80
+      if [ ! -f "$SENTINEL" ] && [ "$settled" -lt 3 ]; then
+        echo "ERROR: session $BG_ID did not finish in ${waited}s; stopping it"
+        "$CLAUDE_CLI" stop "$BG_ID" 2>&1
+        RUN_FAIL=1
+      fi
+    else
+      echo "--- session start failed or disabled, running headless: $(printf '%s' "${OUT:-}" | tail -1)"
+      "$CLAUDE_CLI" -p "Use the jobs-scan skill. $PROMPT" \
+        --model "$CLAUDE_MODEL" --permission-mode bypassPermissions
+    fi
   else
     opencode run "${MODEL_ARGS[@]}" --title "Jobs scan $TODAY" --auto "$PROMPT"
   fi
+  [ "${RUN_FAIL:-0}" = 0 ]
 } >> "$LOG" 2>&1
 RC=$?
 
