@@ -62,7 +62,8 @@ cd "$REPO" || exit 1
     # nightly.sh. JOBS_SCAN_RC=0 (or a failed start) falls back to headless -p.
     SESSION_NAME="Jobs scan $TODAY"
     SENTINEL="$LOG_DIR/.done-$TODAY.flag"
-    rm -f "$SENTINEL"
+    DIGEST="$LOG_DIR/$TODAY.digest.md"
+    rm -f "$SENTINEL" "$DIGEST"
     BG_ID=""
     if [ "${JOBS_SCAN_RC:-1}" != "0" ]; then
       UNATTENDED_NOTE="This is a scheduled, unattended run: nobody will answer a question. Never stop to wait for input or approval; finish with the digest as your final message."
@@ -71,7 +72,7 @@ cd "$REPO" || exit 1
         --model "$CLAUDE_MODEL" --permission-mode bypassPermissions \
         --disallowedTools=AskUserQuestion,EnterPlanMode,ExitPlanMode \
         --append-system-prompt="$UNATTENDED_NOTE" \
-        "Use the jobs-scan skill. $PROMPT When finished, create an empty file at $SENTINEL using your Bash tool." 2>&1)
+        "Use the jobs-scan skill. $PROMPT When finished, write the final digest text to $DIGEST, then create an empty file at $SENTINEL, using your Bash tool." 2>&1)
       BG_ID=$(printf '%s\n' "$OUT" | sed -nE 's/.*backgrounded · ([0-9a-f]+).*/\1/p' | head -1)
     fi
     if [ -n "$BG_ID" ]; then
@@ -89,7 +90,8 @@ for a in json.load(sys.stdin):
         if [ "$st" = "done" ]; then settled=$((settled + 1)); else settled=0; fi
         [ "$settled" -ge 3 ] && break
       done
-      "$CLAUDE_CLI" logs "$BG_ID" 2>&1 | tail -80
+      # `claude logs` is a TUI dump (escape codes); the digest file is the readable copy.
+      if [ -s "$DIGEST" ]; then cat "$DIGEST"; else echo "(no digest file written; open session '$SESSION_NAME' in the Claude app)"; fi
       if [ ! -f "$SENTINEL" ] && [ "$settled" -lt 3 ]; then
         echo "ERROR: session $BG_ID did not finish in ${waited}s; stopping it"
         "$CLAUDE_CLI" stop "$BG_ID" 2>&1
