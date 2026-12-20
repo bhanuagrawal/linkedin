@@ -26,6 +26,7 @@ from datetime import datetime
 from core import CFG, Ledger, git_commit, state_dir
 from evals import eval_note
 from tracker import set_status as tracker_set_status, ensure as tracker_ensure
+from browser_host import delegation_response, uses_browser_control
 from scrape import Browser
 
 NOTE_RE = re.compile(r'drafted \(\d+ chars\):\s*"(.*)"\s*$')
@@ -212,6 +213,15 @@ def close_invite_tabs(session: str = "", keep=None, browser=None) -> dict:
     {closed, kept, count}. Never raises — a sweep failure must not break a run.
     """
     keep = keep or set()
+    if not session and browser is None and not uses_browser_control():
+        return delegation_response(
+            "close_invite_tabs",
+            summary="Close leftover LinkedIn custom-invite tabs",
+            instructions=[
+                "Close any open tabs matching `linkedin.com/preload/custom-invite` except vanities listed in `keep`.",
+            ],
+            extra={"keep": sorted(keep), "closed": [], "kept": [], "count": 0},
+        )
     if session:
         script = ("const item = " + json.dumps({"keep": sorted(keep)}, ensure_ascii=False)
                   + ";\n" + CLOSE_INVITE_TABS_BODY)
@@ -382,6 +392,22 @@ def send_one_time_request(profile_url: str, note: str, confirm: bool = False) ->
     errors = eval_note(note)
     if errors:
         return {"status": "error", "detail": "note failed house evals", "errors": errors}
+    if not uses_browser_control():
+        vanity = match.group(1)
+        return delegation_response(
+            "send_one_time_request",
+            summary=f"Send one LinkedIn invite to {profile_url}",
+            instructions=[
+                "Open `invite_url`, click 'Add a note', fill `note` verbatim, click Send, and verify Pending/Sent.",
+            ],
+            items=[{
+                "profile_url": profile_url,
+                "vanity": vanity,
+                "invite_url": "https://www.linkedin.com/preload/custom-invite/?vanityName="
+                              + urllib.parse.quote(vanity),
+                "note": note,
+            }],
+        )
     session = (os.environ.get("BROWSER_CONTROL_SESSION")
                or CFG["browser"].get("session", "")
                or _discover_browser_control_session())
@@ -428,6 +454,29 @@ def send_all(confirm: bool = False, job_id: str = "") -> dict:
                            "Get a single explicit approval ('approved' or similar) "
                            "from the user, then run send-all --confirm."),
                 "count": len(eligible), "rows": preview, "needs_redraft": blocked}
+    if not uses_browser_control():
+        items = [{
+            "name": r["person"].split("(")[0].strip(),
+            "person": r["person"],
+            "handle": r["handle"],
+            "company": r["company"],
+            "role": r["role"],
+            "profile_url": r["url"],
+            "invite_url": "https://www.linkedin.com/preload/custom-invite/?vanityName="
+                          + urllib.parse.quote(r["handle"]),
+            "note": r["note_text"],
+            "chars": len(r["note_text"]),
+        } for r in eligible]
+        return delegation_response(
+            "send_all_invites",
+            summary=f"Send {len(items)} pre-approved LinkedIn invite(s) using the host browser",
+            instructions=[
+                "For each item, open or focus `invite_url`, verify/fill exact `note`, click Send, "
+                "confirm Sent or Pending on profile, close the sent invite tab, and run verify/ledger update.",
+            ],
+            items=items,
+            extra={"count": len(items), "needs_redraft": blocked},
+        )
     session = (os.environ.get("BROWSER_CONTROL_SESSION")
                or CFG["browser"].get("session", "")
                or _discover_browser_control_session())
@@ -536,6 +585,42 @@ def prepare(limit: int = 50, rerun_prepared: bool = False, job_id: str = "") -> 
     """Open tabs + pre-fill notes. Returns a report; leaves tabs open at the Send button."""
     done = _load_state()
     report = {"prepared": [], "manual": [], "skipped": [], "needs_redraft": []}
+    if not uses_browser_control():
+        items = []
+        for r in staged_notes(job_id):
+            if len(items) >= limit:
+                break
+            h = r["handle"]
+            if not rerun_prepared and done.get(h, {}).get("status") == "prepared":
+                report["skipped"].append({"name": r["person"], "reason": "already prepared"})
+                continue
+            errs = eval_note(r["note_text"], person_first=r["person"].split(" ")[0]) \
+                if r["note_text"] else ["no note text in ledger row"]
+            if errs:
+                report["needs_redraft"].append({"name": r["person"], "errors": errs})
+                continue
+            items.append({
+                "name": r["person"].split("(")[0].strip(),
+                "person": r["person"],
+                "handle": h,
+                "company": r["company"],
+                "role": r["role"],
+                "profile_url": r["url"],
+                "invite_url": "https://www.linkedin.com/preload/custom-invite/?vanityName="
+                              + urllib.parse.quote(h),
+                "note": r["note_text"],
+                "chars": len(r["note_text"]),
+            })
+        return delegation_response(
+            "prepare_invites",
+            summary=f"Open and pre-fill {len(items)} LinkedIn invite tab(s) using the host browser",
+            instructions=[
+                "Open each `invite_url` in the active host's browser, click 'Add a note', fill exact `note`, "
+                "verify textarea value and visible Send button, and stop before clicking Send.",
+            ],
+            items=items,
+            extra={"skipped": report["skipped"], "needs_redraft": report["needs_redraft"]},
+        )
     session = (os.environ.get("BROWSER_CONTROL_SESSION")
                or CFG["browser"].get("session", "")
                or _discover_browser_control_session())

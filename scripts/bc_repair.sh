@@ -7,6 +7,11 @@
 #
 # Usage: ./scripts/bc_repair.sh     → exit 0 = healthy/recovered, exit 1 = needs human
 
+if [ -n "${ANTIGRAVITY_AGENT:-}" ] || [ "${LLM_BACKEND:-}" = "claude-sub" ] || [ -n "${CLAUDECODE:-}" ]; then
+  echo "host uses native browser control (Antigravity/Claude) — OpenCode browser-control relay repair is skipped"
+  exit 0
+fi
+
 probe='return 1'
 prox() {
   browser-control execute "$probe" --json 2>/dev/null \

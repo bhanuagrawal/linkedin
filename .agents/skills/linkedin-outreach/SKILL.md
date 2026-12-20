@@ -171,11 +171,16 @@ batch sent) · `to ignore` (user call). Answer "next to reach out" as
   pick's LIVE profile headline and re-runs the same gate; drops are reported as
   `profile gate: N dropped`. Contract cases: `.venv/bin/python -m cli check gate`.
 
-## "No existing LinkedIn Chrome tab is attached" — unblock with MCP tools FIRST
-`prepare`/`send-all` need a `linkedin.com` tab attached to Browser Control
-(`prepare._discover_browser_control_session`). When it raises *"No existing
-LinkedIn Chrome tab is attached… click the toolbar button first"*, do NOT ask the
-human right away — try these, in order, using the `browser-control` MCP tools:
+## Host-aware browser delegation (Antigravity / Claude / OpenCode)
+`prepare`/`send-all` detect which agentic host is driving this repo (`browser_host.py`):
+- Under **Antigravity** or **Claude**, `prepare`, `send-all --confirm`, `send-one-time`, and
+  `close-tabs` do NOT require `browser-control`; they return `status: "browser_host_required"`
+  with the pre-validated `invite_url` + `note` items and ask the active host to perform the
+  browser actions via its own native browser control (`browser` subagent in Antigravity,
+  Claude in Chrome / browser MCP in Claude).
+- Under **OpenCode**, `prepare`/`send-all` use `browser-control` and require a `linkedin.com`
+  tab attached (`prepare._discover_browser_control_session`). When OpenCode raises
+  *"No existing LinkedIn Chrome tab is attached…"*, try these in order:
 
 1. **Is a LinkedIn tab already attached under some session?**
    `browser-control status` (JSON: `status.targets[].url`). If a `linkedin.com`

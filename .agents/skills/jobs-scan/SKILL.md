@@ -77,10 +77,12 @@ automatically), guest shape drift (fixture saved to
   reach out to?", "what's the score for X?") are answered by reading `jobs.csv`
   (`tracker.py`) — outreach execution itself belongs to the linkedin-outreach
   skill, which picks the highest-scored `no action yet` row.
-- **If the dedicated browser wedges** (`browser-control` timeouts / zero-op
-  reads / connectOverCDP failures): run `./scripts/bc_repair.sh` once. Exit 1
+- **If OpenCode's dedicated browser wedges** (`browser-control` timeouts / zero-op
+  reads / connectOverCDP failures under OpenCode): run `./scripts/bc_repair.sh` once. Exit 1
   means the human-only reload is needed (chrome://extensions → Browser Control
   → Reload) — surface that request then stop the browser work for the turn.
+  Under Antigravity or Claude, browser operations delegate to the host's own
+  browser tool (`browser` subagent / Claude in Chrome).
   Prevention: reuse ONE page for multi-profile reads and close every page you
   open — the wedge is Chrome debugger-slot exhaustion.
 - Progress = start + poll, pasted into chat (house §10 pattern).

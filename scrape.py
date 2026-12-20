@@ -41,8 +41,20 @@ class Browser:
     """Attach once per session; goto with retry; reuse blank tabs."""
 
     def __init__(self):
+        from browser_host import HostBrowserRequired, host_request_text, uses_browser_control
+
+        cdp_url = CFG["browser"]["cdp_url"]
+        if cdp_url.endswith(":19989") and not uses_browser_control():
+            raise HostBrowserRequired(host_request_text(
+                "browser_cdp_session",
+                summary="Web action needs the active agent host's native browser control (OpenCode CDP :19989 is inactive).",
+                instructions=[
+                    "Use the active host's built-in browser tool (Antigravity `browser` subagent or Claude browser control), "
+                    "or set JOB_BROWSER_BACKEND=browser-control if OpenCode's relay is running.",
+                ],
+            ))
         self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.connect_over_cdp(CFG["browser"]["cdp_url"])
+        self._browser = self._pw.chromium.connect_over_cdp(cdp_url)
         ctx = self._browser.contexts[0]
         self.page = next((p for p in ctx.pages if p.url in ("", "about:blank")), None)
         if self.page is None:
