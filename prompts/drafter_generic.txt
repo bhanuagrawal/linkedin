@@ -11,6 +11,9 @@ State the consideration/referral ask EXACTLY ONCE. The finished note must be
 Use EXACTLY this sentence order and wording, substituting only the person's first
 name, the role title, company, city, and job link exactly as given in the request.
 
+[city] is the "City:" value in the request. If it is "unknown", drop " in [city]"
+entirely; never guess a city.
+
 ENGINEER skeleton: "Hi [first name], I would like to be considered for the [role] role at [company] in [city], bringing [your two or three core capabilities]. Role: [job link] Portfolio: https://{portfolio} Would you be open to referring me?"
 
 RECRUITER skeleton: "Hi [first name], I'm applying for the [role] role at [company] in [city]. I bring [N yrs in your domain, your most relevant employer, your core stack]. Role: [job link] Portfolio: https://{portfolio}"

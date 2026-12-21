@@ -226,6 +226,14 @@ def _trim_note(note: str, first: str, max_chars: int) -> str:
     return note
 
 
+def _drop_unknown_city(note: str, company: str, location: str) -> str:
+    """With no known job location, remove any " in <city>" the drafter made up."""
+    if (location or "").strip():
+        return note
+    return re.sub(rf"(\brole at (?:{re.escape(company)}|[^,.]+?)) in\b[^,.]*(?=[,.])",
+                  r"\1", note)
+
+
 async def _draft_one(agent, cand: dict, req: dict, company: str, job_link: str,
                      portfolio: str, steering: str, emit, context: str = "") -> dict:
     """Draft and validate one contact; requests run concurrently in _draft_all."""
@@ -236,6 +244,7 @@ async def _draft_one(agent, cand: dict, req: dict, company: str, job_link: str,
     dprompt = (f"Recipient type: {ptype.upper()}\n"
               f"Person: {cand['name']} ({cand.get('headline', '')})\n"
               f"Req: {req['title']} @ {company} ({req.get('location', '')})\n"
+              f"City: {(req.get('location') or '').split(',')[0].strip() or 'unknown'}\n"
               f"Job link to include: {job_link}\nPortfolio to include: https://{portfolio}\n"
               + (f"Context: {context}\n" if context else "")
               + f"Write the {ptype} variant. Draft the note now.")
@@ -258,6 +267,7 @@ async def _draft_one(agent, cand: dict, req: dict, company: str, job_link: str,
             dprompt + (f"\nPrevious attempt failed evals: {errs}.{feedback}" if errs else ""),
             steering), max_turns=agent_config("drafter").get("max_turns", 4))
         note = (res.final_output or "").strip().strip('"')
+        note = _drop_unknown_city(note, company, req.get("location", ""))
         errs = eval_note(note, person_first=first)
         if not errs:
             break
