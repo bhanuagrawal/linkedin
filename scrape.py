@@ -1,7 +1,9 @@
 """Browser-over-CDP + LinkedIn scraping tools (proven recipes).
 
-Attaches to the Browser Control relay so the pipeline reuses the user's current
-Chrome session. Python playwright uses snake_case kwargs.
+Attaches over CDP to a Chrome the owner started with a remote-debugging port
+(`browser.cdp_url` in config.json) so the pipeline reuses their signed-in session.
+With no `cdp_url` set, the step is delegated to the orchestrator's own browser tool.
+Python playwright uses snake_case kwargs.
 """
 import re as _re
 import urllib.parse
@@ -41,16 +43,16 @@ class Browser:
     """Attach once per session; goto with retry; reuse blank tabs."""
 
     def __init__(self):
-        from browser_host import HostBrowserRequired, host_request_text, uses_browser_control
+        from browser_host import HostBrowserRequired, host_request_text
 
-        cdp_url = CFG["browser"]["cdp_url"]
-        if cdp_url.endswith(":19989") and not uses_browser_control():
+        cdp_url = (CFG["browser"].get("cdp_url") or "").strip()
+        if not cdp_url:
             raise HostBrowserRequired(host_request_text(
                 "browser_cdp_session",
-                summary="Web action needs the active agent host's native browser control (OpenCode CDP :19989 is inactive).",
+                summary="Web action needs the orchestrator's own browser tool (no browser.cdp_url is configured).",
                 instructions=[
-                    "Use the active host's built-in browser tool (Antigravity `browser` subagent or Claude browser control), "
-                    "or set JOB_BROWSER_BACKEND=browser-control if OpenCode's relay is running.",
+                    "Use your own browser tool (Claude in Chrome, Antigravity's `browser` subagent, or the host's "
+                    "built-in browser) in the owner's signed-in Chrome to perform this step.",
                 ],
             ))
         self._pw = sync_playwright().start()
@@ -70,10 +72,8 @@ class Browser:
             if self._owns:
                 self.page.close()
         finally:
-            # Browser Control owns the real browser; closing a CDP browser here
-            # can tear down the user's tabs. Disconnect the client only.
-            if not CFG["browser"].get("cdp_url", "").endswith(":19989"):
-                self._browser.close()
+            # Disconnect the CDP client; the owner's Chrome keeps running.
+            self._browser.close()
             self._pw.stop()
 
     def goto(self, url: str) -> None:

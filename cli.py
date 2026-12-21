@@ -305,18 +305,8 @@ def main() -> None:
         _verify()
         return
     if cmd == "close-tabs":
-        import os as _os
         import prepare as _prep
-        from browser_host import uses_browser_control as _uses_bc
-        session = ""
-        if _uses_bc():
-            try:
-                session = (_os.environ.get("BROWSER_CONTROL_SESSION")
-                           or _prep.CFG["browser"].get("session", "")
-                           or _prep._discover_browser_control_session())
-            except Exception:
-                session = ""
-        print(json.dumps(_prep.close_invite_tabs(session), ensure_ascii=False, indent=1))
+        print(json.dumps(_prep.close_invite_tabs(), ensure_ascii=False, indent=1))
         return
     if cmd == "intake":
         from intake import decide, describe

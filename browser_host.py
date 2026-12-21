@@ -1,23 +1,22 @@
-"""Host-aware browser control adapter for the job outreach workspace.
+"""Host-aware browser adapter for the job outreach workspace: the orchestrator's OWN browser tool.
 
-Detects which agentic host is driving this repo:
+This repo never drives a browser relay. Whoever orchestrates the run owns a browser
+tool, and every browser step is handed to it as a structured `browser_host_required`
+payload / `[BROWSER_HOST_REQUEST]`:
+
+- Claude (`CLAUDECODE` / `LLM_BACKEND=claude-sub`) -> Claude in Chrome
 - Antigravity (`ANTIGRAVITY_*` env) -> Antigravity's built-in `browser` subagent
-- Claude (`CLAUDECODE` / `LLM_BACKEND=claude-sub`) -> Claude's native browser control
-  (Claude in Chrome / browser MCP)
-- OpenCode (`OPENCODE_*` env / standalone default) -> `browser-control` CLI & `:19989` CDP relay
+- any other host (OpenCode, Codex, ...) -> that host's own built-in browser tool
 
-When OpenCode is active (or `JOB_BROWSER_BACKEND=browser-control` /
-`BROWSER_CONTROL_SESSION` is explicitly supplied), `prepare.py` and `scrape.py`
-drive `browser-control` as before. Under Antigravity or Claude, CLI commands
-do not attempt to shell out to `browser-control` or dial `:19989`; instead they
-return a structured `browser_host_required` payload / error asking the active
-agentic tool to perform the browser step with its own native browser control.
+The one exception is an explicit `browser.cdp_url` in config.json that points at a
+Chrome the owner started with a remote-debugging port: `scrape.Browser` attaches to
+that. Left empty (the default), scraping is delegated too.
+(Owner, 2026-12-21: the old `browser-control` relay was removed.)
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -60,13 +59,12 @@ _HOST_ALIASES = {
     "claude-code": "claude",
     "claude-sub": "claude",
     "opencode": "opencode",
-    "browser-control": "opencode",
     "codex": "opencode",
 }
 
 
 class HostBrowserRequired(RuntimeError):
-    """Raised when a CDP-only browser call runs under a non-OpenCode agent host."""
+    """Raised when a browser call needs the orchestrator's own browser tool."""
 
 
 def detect_agent_host(env: Mapping[str, str] | None = None,
@@ -75,7 +73,7 @@ def detect_agent_host(env: Mapping[str, str] | None = None,
     env_map = os.environ if env is None else env
     home_dir = Path(home or Path.home())
 
-    for key in ("JOB_BROWSER_HOST", "JOB_BROWSER_BACKEND", "AGENT_HOST"):
+    for key in ("JOB_BROWSER_HOST", "AGENT_HOST"):
         raw = (env_map.get(key) or "").strip().lower()
         if raw in _HOST_ALIASES:
             return _HOST_ALIASES[raw]
@@ -88,9 +86,7 @@ def detect_agent_host(env: Mapping[str, str] | None = None,
     if backend == "opencode" or any((env_map.get(k) or "").strip() for k in _OPENCODE_ENV_KEYS):
         return "opencode"
 
-    if shutil.which("browser-control") or any(
-        (home_dir / rel).is_file() for rel in OPENCODE_HARNESS_CONFIGS
-    ):
+    if any((home_dir / rel).is_file() for rel in OPENCODE_HARNESS_CONFIGS):
         return "opencode"
     if (home_dir / ".claude.json").is_file() or (home_dir / ".claude").is_dir():
         return "claude"
@@ -119,22 +115,10 @@ def host_browser_profile(env: Mapping[str, str] | None = None,
         }
     return {
         "host": "opencode",
-        "driver": "browser-control",
-        "label": "OpenCode browser-control (`browser-control` / CDP :19989)",
-        "how": "Execute via OpenCode's `browser-control` CLI/relay session.",
+        "driver": "host-browser",
+        "label": "the host agent's own browser tool (the orchestrator's built-in browser)",
+        "how": "Use your own browser tool to execute these steps in the owner's signed-in Chrome.",
     }
-
-
-def uses_browser_control(env: Mapping[str, str] | None = None,
-                         home: Path | None = None) -> bool:
-    """True when OpenCode's `browser-control` CLI/relay should drive browser steps."""
-    env_map = os.environ if env is None else env
-    if (env_map.get("BROWSER_CONTROL_SESSION") or "").strip():
-        return True
-    forced = (env_map.get("JOB_BROWSER_BACKEND") or "").strip().lower()
-    if forced in ("browser-control", "opencode"):
-        return True
-    return detect_agent_host(env=env_map, home=home) == "opencode"
 
 
 def delegation_response(

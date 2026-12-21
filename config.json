@@ -73,7 +73,7 @@
   }
  },
  "browser": {
-  "cdp_url": "http://127.0.0.1:19989",
+  "cdp_url": "",
   "settle_ms": 4500,
   "goto_retries": 2,
   "goto_timeout_ms": 45000
