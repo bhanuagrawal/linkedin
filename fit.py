@@ -47,8 +47,10 @@ def _stack_mentioned(title: str, description: str) -> bool:
 
 
 def _parse(raw: str) -> dict | None:
+    # The model often wraps the object in a ```json fence or adds prose around it.
+    text = raw or ""
     try:
-        data = json.loads((raw or "").strip().strip("`").strip())
+        data = json.loads(text[text.find("{"):text.rfind("}") + 1])
     except Exception:
         return None
     if not isinstance(data, dict) or "fit" not in data:
