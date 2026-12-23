@@ -42,15 +42,29 @@ LOG="$LOG_DIR/$TODAY.log"
 # back next month is one env change in agentconfig, not a script rewrite.
 CLAUDE_CLI="${CLAUDE_CLI:-$HOME/Generic/.venv-opencode-go-test/lib/python3.15/site-packages/claude_agent_sdk/_bundled/claude}"
 
-claude_role_model() {
-  python3 -c 'import sys, pathlib; sys.path.insert(0, str(pathlib.Path.home() / "agentconfig")); from llm_backends import role_model; print(role_model(sys.argv[1]))' "$1" 2>/dev/null
+sub_role_model() {
+  python3 -c 'import sys, pathlib; sys.path.insert(0, str(pathlib.Path.home() / "agentconfig")); from llm_backends import backend_role_model; print(backend_role_model(sys.argv[1], sys.argv[2]))' "$1" "$2" 2>/dev/null
 }
 cd "$REPO" || exit 1
 {
   echo "=== $(date '+%F %T') — daily jobs-scan (model: ${MODEL_ARGS[*]:-config default})"
-  if [ "${LLM_BACKEND:-}" = "claude-sub" ]; then
+  if [ "${LLM_BACKEND:-}" = "agy-sub" ]; then
+    AGY_CLI="${AGY_CLI:-$(command -v agy || echo "$HOME/.local/bin/agy")}"
+    AGY_MODEL="${AGY_MODEL:-$(sub_role_model agy-sub llm)}"
+    if [ -z "$AGY_MODEL" ]; then
+      echo "ERROR: no Antigravity model for role llm (check ~/agentconfig/agy-config/models.json)"
+      exit 1
+    fi
+    echo "--- backend: agy-sub (model $AGY_MODEL)"
+    "$AGY_CLI" -p "Use the jobs-scan skill. $PROMPT" \
+      --model "$AGY_MODEL" --dangerously-skip-permissions
+  elif [ "${LLM_BACKEND:-}" = "opencode-sub" ]; then
+    OC_MODEL="${OC_MODEL:-$(sub_role_model opencode-sub llm)}"
+    echo "--- backend: opencode-sub (model $OC_MODEL)"
+    opencode run --model "$OC_MODEL" --title "Jobs scan $TODAY" --auto "$PROMPT"
+  elif [ "${LLM_BACKEND:-}" = "claude-sub" ]; then
     # The Claude path's model is models.json's role `llm`, never a hard-coded alias.
-    CLAUDE_MODEL="${CLAUDE_MODEL:-$(claude_role_model llm)}"
+    CLAUDE_MODEL="${CLAUDE_MODEL:-$(sub_role_model claude-sub llm)}"
     if [ -z "$CLAUDE_MODEL" ]; then
       echo "ERROR: no Claude model for role llm (check ~/agentconfig/claude-config/models.json)"
       exit 1
