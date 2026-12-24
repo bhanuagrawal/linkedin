@@ -55,9 +55,9 @@ cd "$REPO" || exit 1
       echo "ERROR: no Antigravity model for role llm (check ~/agentconfig/agy-config/models.json)"
       exit 1
     fi
-    echo "--- backend: agy-sub (model $AGY_MODEL, remote-control)"
+    echo "--- backend: agy-sub (model $AGY_MODEL)"
     "$AGY_CLI" -p "Use the jobs-scan skill. $PROMPT" \
-      --model "$AGY_MODEL" --remote-control --dangerously-skip-permissions
+      --model "$AGY_MODEL" --dangerously-skip-permissions
   elif [ "${LLM_BACKEND:-}" = "opencode-sub" ]; then
     OC_MODEL="${OC_MODEL:-$(sub_role_model opencode-sub llm)}"
     echo "--- backend: opencode-sub (model $OC_MODEL)"
