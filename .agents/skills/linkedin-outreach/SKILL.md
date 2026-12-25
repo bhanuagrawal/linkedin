@@ -231,6 +231,12 @@ consume-timeouts on `browser-control status/execute`), run the repair chain —
   by hand or Chrome looks bloated. A growing wall of tabs is what freezes the Mac.
 - Batch-send assist remains default & needs the ONE explicit user approval.
 
+## Browser backend: OpenCode Browse (current, 2026-12-25)
+`config.json` has `browser.backend: "browse"`: the pipeline drives the owner's Chrome
+through the `browse` CLI and the "OpenCode Browse" extension (`browse_page.py`), under
+any coding agent. Check with `browse status` (want `Extension: connected`). The
+`browser-control` notes above apply only if `backend` is removed.
+
 ## Repair procedure (when a parser breaks)
 1. Read the fixture the error points to: `state/fixtures/<parser>-<ts>.json`.
 2. Rewrite `parsers/<parser>_vN.py` — a pure `parse(input)` using only `re`/`json`.

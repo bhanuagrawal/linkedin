@@ -73,6 +73,7 @@
   }
  },
  "browser": {
+  "backend": "browse",
   "cdp_url": "http://127.0.0.1:19989",
   "settle_ms": 4500,
   "goto_retries": 2,

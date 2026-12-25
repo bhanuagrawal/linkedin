@@ -41,6 +41,13 @@ class Browser:
     """Attach once per session; goto with retry; reuse blank tabs."""
 
     def __init__(self):
+        self.timeouts = CFG["browser"]
+        self.last_href = ""
+        self._pw = None
+        if CFG["browser"].get("backend") == "browse":
+            from browse_page import BrowsePage
+            self.page = BrowsePage()
+            return
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.connect_over_cdp(CFG["browser"]["cdp_url"])
         ctx = self._browser.contexts[0]
@@ -54,6 +61,9 @@ class Browser:
         self.last_href = ""
 
     def close(self):
+        if self._pw is None:
+            self.page.close()
+            return
         try:
             if self._owns:
                 self.page.close()

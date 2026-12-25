@@ -23,6 +23,7 @@ import time
 import urllib.parse
 from datetime import datetime
 
+import browse_page
 from core import CFG, Ledger, git_commit, state_dir
 from evals import eval_note
 from tracker import set_status as tracker_set_status, ensure as tracker_ensure
@@ -205,6 +206,45 @@ return { closed, kept, count: closed.length };
 """
 
 
+def _use_browse() -> bool:
+    return CFG["browser"].get("backend") == "browse"
+
+
+def _run_script(session: str, script: str, timeout: int = 90) -> dict:
+    """Run one invite script in the owner's Chrome and return what it returned."""
+    if _use_browse():
+        # Browse opens the tab on the first goto of its own `page`.
+        return browse_page.execute(
+            script.replace("await context.newPage()", "page")) or {}
+    proc = subprocess.run(
+        ["browser-control", "execute", "--json", "--session", session, script],
+        capture_output=True, text=True, timeout=timeout, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip()[:180] or "browser-control execute failed")
+    try:
+        return json.loads(proc.stdout).get("value") or {}
+    except (json.JSONDecodeError, AttributeError) as e:
+        raise RuntimeError(f"invalid browser-control response: {e}")
+
+
+def _close_browse_invite_tabs(keep: set) -> dict:
+    closed, kept = [], []
+    try:
+        for t in browse_page.tabs():
+            if not INVITE_TAB_RE.search(t.get("url", "")):
+                continue
+            m = VANITY_RE.search(t["url"])
+            vanity = urllib.parse.unquote(m.group(1)) if m else ""
+            if vanity in keep:
+                kept.append(vanity)
+                continue
+            browse_page.close_tab(t["tab"])
+            closed.append(vanity)
+        return {"closed": closed, "kept": kept, "count": len(closed)}
+    except Exception as e:  # noqa: BLE001
+        return {"closed": closed, "kept": kept, "count": len(closed), "error": str(e)[:120]}
+
+
 def close_invite_tabs(session: str = "", keep=None, browser=None) -> dict:
     """Close leftover LinkedIn custom-invite tabs.
 
@@ -212,6 +252,8 @@ def close_invite_tabs(session: str = "", keep=None, browser=None) -> dict:
     {closed, kept, count}. Never raises — a sweep failure must not break a run.
     """
     keep = keep or set()
+    if _use_browse():
+        return _close_browse_invite_tabs(set(keep))
     if session:
         script = ("const item = " + json.dumps({"keep": sorted(keep)}, ensure_ascii=False)
                   + ";\n" + CLOSE_INVITE_TABS_BODY)
@@ -277,20 +319,11 @@ const bodyText = await p.locator('body').innerText();
 return {{ result: value === item.note ? `FILLED:${{value.length}}` : 'FILL_NOT_VERIFIED',
            sendVisible: /(^|\\n)\\s*Send\\s*($|\\n)/i.test(bodyText), url: p.url() }};
 """
-    proc = subprocess.run(
-        ["browser-control", "execute", "--json", "--session", session, script],
-        capture_output=True, text=True, timeout=90, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip()[:180] or "browser-control execute failed")
-    try:
-        data = json.loads(proc.stdout)
-        value = data.get("value") or {}
-        result = str(value.get("result", "NO_RESULT"))
-        if result.startswith("FILLED:") and not value.get("sendVisible"):
-            return "SEND_NOT_VISIBLE"
-        return result
-    except (json.JSONDecodeError, AttributeError) as e:
-        raise RuntimeError(f"invalid browser-control response: {e}")
+    value = _run_script(session, script)
+    result = str(value.get("result", "NO_RESULT"))
+    if result.startswith("FILLED:") and not value.get("sendVisible"):
+        return "SEND_NOT_VISIBLE"
+    return result
 
 
 def _send_one_time_with_browser_control(session: str, url: str, note: str) -> dict:
@@ -336,19 +369,12 @@ if (result === 'SEND_UNVERIFIED') {{
   body = await p.locator('body').innerText().catch(() => '');
   result = /Pending/i.test(body) ? 'SENT' : 'SEND_UNVERIFIED';
 }}
+const finalUrl = p.url();
 if (result === 'SENT') await p.close().catch(() => {{}});
-return {{ result, url: p.url() }};
+return {{ result, url: finalUrl }};
 """
-    proc = subprocess.run(
-        ["browser-control", "execute", "--json", "--session", session, script],
-        capture_output=True, text=True, timeout=90, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip()[:180] or "browser-control execute failed")
-    try:
-        value = (json.loads(proc.stdout).get("value") or {})
-        return {"result": str(value.get("result", "NO_RESULT")), "url": value.get("url", "")}
-    except (json.JSONDecodeError, AttributeError) as e:
-        raise RuntimeError(f"invalid browser-control response: {e}")
+    value = _run_script(session, script)
+    return {"result": str(value.get("result", "NO_RESULT")), "url": value.get("url", "")}
 
 
 def _send_in_open_tab(session: str, vanity: str, note: str) -> dict:
@@ -358,18 +384,22 @@ def _send_in_open_tab(session: str, vanity: str, note: str) -> dict:
     with result in {SENT, SEND_UNVERIFIED, SEND_NOT_VISIBLE, NO_TEXTAREA,
     FILL_NOT_VERIFIED, NO_TAB}.
     """
-    script = ("const item = " + json.dumps({"vanity": vanity, "note": note},
-                                           ensure_ascii=False) + ";\n" + SEND_IN_TAB_BODY)
-    proc = subprocess.run(
-        ["browser-control", "execute", "--json", "--session", session, script],
-        capture_output=True, text=True, timeout=90, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip()[:180] or "browser-control execute failed")
-    try:
-        value = (json.loads(proc.stdout).get("value") or {})
-        return {"result": str(value.get("result", "NO_RESULT")), "url": value.get("url", "")}
-    except (json.JSONDecodeError, AttributeError) as e:
-        raise RuntimeError(f"invalid browser-control response: {e}")
+    item = "const item = " + json.dumps({"vanity": vanity, "note": note},
+                                        ensure_ascii=False) + ";\n"
+    if _use_browse():
+        # Browse finds tabs outside the script: pick the tab, then run inside it.
+        match = next((t for t in browse_page.tabs()
+                      if INVITE_TAB_RE.search(t.get("url", ""))
+                      and (m := VANITY_RE.search(t["url"]))
+                      and urllib.parse.unquote(m.group(1)) == vanity), None)
+        if not match:
+            return {"result": "NO_TAB", "url": ""}
+        body = SEND_IN_TAB_BODY[SEND_IN_TAB_BODY.index("let box ="):]
+        value = browse_page.execute(
+            item + "const tab = page;\nconst url = tab.url();\n" + body, tab=match["tab"])
+    else:
+        value = _run_script(session, item + SEND_IN_TAB_BODY)
+    return {"result": str(value.get("result", "NO_RESULT")), "url": value.get("url", "")}
 
 
 def send_one_time_request(profile_url: str, note: str, confirm: bool = False) -> dict:
@@ -487,6 +517,8 @@ def send_all(confirm: bool = False, job_id: str = "") -> dict:
 
 def _discover_browser_control_session() -> str:
     """Find the session that owns an already-attached LinkedIn tab."""
+    if _use_browse():
+        return "browse"   # no sessions: the extension lends tabs itself
     proc = subprocess.run(["browser-control", "status", "--json"],
                           capture_output=True, text=True, timeout=15, check=False)
     if proc.returncode != 0:
