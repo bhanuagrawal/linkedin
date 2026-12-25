@@ -77,8 +77,10 @@ automatically), guest shape drift (fixture saved to
   reach out to?", "what's the score for X?") are answered by reading `jobs.csv`
   (`tracker.py`) — outreach execution itself belongs to the linkedin-outreach
   skill, which picks the highest-scored `no action yet` row.
-- **Browser steps use the orchestrator's own browser tool** (Claude in Chrome, the
-  Antigravity `browser` subagent, or the host's built-in browser) — there is no relay to
-  repair. Reuse ONE page for multi-profile reads, close every page you open, and if the tool
-  stops responding after two attempts, stop the browser work for the turn and say so.
+- **If the dedicated browser wedges** (`browser-control` timeouts / zero-op
+  reads / connectOverCDP failures): run `./scripts/bc_repair.sh` once. Exit 1
+  means the human-only reload is needed (chrome://extensions → Browser Control
+  → Reload) — surface that request then stop the browser work for the turn.
+  Prevention: reuse ONE page for multi-profile reads and close every page you
+  open — the wedge is Chrome debugger-slot exhaustion.
 - Progress = start + poll, pasted into chat (house §10 pattern).

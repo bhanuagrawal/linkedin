@@ -171,28 +171,64 @@ batch sent) · `to ignore` (user call). Answer "next to reach out" as
   pick's LIVE profile headline and re-runs the same gate; drops are reported as
   `profile gate: N dropped`. Contract cases: `.venv/bin/python -m cli check gate`.
 
-## Browser steps — the orchestrator's own browser tool
-There is no browser relay in this repo. `prepare`, `send-all --confirm`, `send-one-time`
-and `close-tabs` never drive a browser themselves: they validate the notes (house evals),
-then return `status: "browser_host_required"` with the pre-checked `invite_url` + `note`
-items. **You — the orchestrator — perform those steps with your own browser tool**, in the
-owner's already-signed-in Chrome:
+## "No existing LinkedIn Chrome tab is attached" — unblock with MCP tools FIRST
+`prepare`/`send-all` need a `linkedin.com` tab attached to Browser Control
+(`prepare._discover_browser_control_session`). When it raises *"No existing
+LinkedIn Chrome tab is attached… click the toolbar button first"*, do NOT ask the
+human right away — try these, in order, using the `browser-control` MCP tools:
 
-- under **Claude Code**: Claude in Chrome (`mcp__claude-in-chrome__*`; start the session
-  with `claude --chrome` if the tools are absent, and work in a new tab of your own);
-- under **Antigravity**: the built-in `browser` subagent;
-- under any other host: that host's built-in browser tool.
+1. **Is a LinkedIn tab already attached under some session?**
+   `browser-control status` (JSON: `status.targets[].url`). If a `linkedin.com`
+   target exists, take its `browserControlSessionId` and run the flow with that
+   session: `BROWSER_CONTROL_SESSION=<id> ./.venv/bin/python -m cli prepare …`.
+   Discovery will also find it on its own — no env var needed.
 
-For each item: open `invite_url`, click "Add a note", fill the exact `note`, verify the
-textarea value and a visible Send button, then (only after the ONE explicit user approval
-for `send-all`) click Send, confirm Sent/Pending on the profile, and close the sent invite
-tab. Afterwards run `verify` and update the ledger. If the page shows a login or authwall,
-stop and tell the owner — never sign in for them.
+2. **Open one in the user's Chrome via MCP (no human click).** A relay-created
+   page lives in the *same* browser/profile, so the LinkedIn login cookies are
+   already present:
+   ```js
+   // tools["browser-control"].execute({ code })
+   await page.goto('https://www.linkedin.com/feed/', { waitUntil: 'domcontentloaded' });
+   await page.waitForTimeout(2500);
+   return { url: page.url(), loggedIn: !/\/login|\/authwall|signup/.test(page.url()) };
+   ```
+   Require `loggedIn: true`. Re-run `browser-control status` — the target now
+   carries a `browserControlSessionId`, and `prepare` discovery picks it up; run
+   `prepare` and continue the normal flow.
 
-Hygiene: reuse ONE tab where you can, close every tab you open, and run `cli close-tabs`
-(it returns the leftover-tab sweep for you to perform) so the tab wall never grows.
-Keep page reads short; do not retry the same failing browser action more than twice —
-report what you tried instead.
+3. **Adopt the human's own tab for sticky reuse** (when they already have one
+   open): `browser-control session adopt --target-url linkedin.com --session <id>`
+   (MCP: `session_adopt({ targetUrl: "linkedin.com" })`).
+
+4. **Only if 1–3 fail** (relay down, page shows a login/authwall, or extension not
+   attached at all) ask the human to click the Browser Control toolbar button on a
+   logged-in LinkedIn tab, then run `./scripts/bc_repair.sh`.
+
+Hygiene: the page from step 2 becomes the session default — reuse it (do not open
+more), and run `cli close-tabs` after sending so the tab wall never grows.
+
+## Browser Control wedge — self-repair
+If Chrome automation wedges (connectOverCDP timeouts, zero-op page reads,
+consume-timeouts on `browser-control status/execute`), run the repair chain —
+**do not retry the same call more than once**:
+
+```bash
+./scripts/bc_repair.sh    # probe → relay restart → probe → human handoff message
+```
+
+- exit 0 → continue the flow; exit 1 → relay needs the human-only extension
+  reload: ask the user to do `chrome://extensions → Browser Control → Reload`
+  + click the toolbar button on a LinkedIn tab, then re-run the script.
+- **Prevention (page hygiene — the wedge comes from debugger-slot exhaustion):**
+  reuse ONE page for multi-page reads (navigate it sequentially); never open
+  many transient `context.newPage()` tabs; `await p.close()` every page you
+  open; keep page-read payloads short (a 2–3 min single read eats many
+  debugger slots and can wedge the relay for everything after).
+- **Tab hygiene is code-enforced.** Every send path closes its invite tab on a
+  verified SENT (`send_all` also sweeps the batch's leftovers; the fresh-tab
+  fallback and `one-time` close too), and `prepare` sweeps stale invite tabs
+  from older runs before opening new ones. Run `close-tabs` any time you sent
+  by hand or Chrome looks bloated. A growing wall of tabs is what freezes the Mac.
 - Batch-send assist remains default & needs the ONE explicit user approval.
 
 ## Repair procedure (when a parser breaks)

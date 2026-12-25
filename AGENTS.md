@@ -34,7 +34,7 @@ truth. Key points:
     `jobs.clanx.ai/o/<slug>` — fetched over plain HTTP, same JD → fit → people
     → notes flow. For ClanX links the tracker/`--job-id` scope uses the posting's
     numeric id (the slug for the intake route).
-  - **LinkedIn safety/`lnkd.in` wrapper:** resolve it first (using the active host's browser control);
+  - **LinkedIn safety/`lnkd.in` wrapper:** resolve it first (browser-control);
     if the final URL is one of the forms above, run that.
   - **Post:** `linkedin.com/posts/…`, `/feed/update/…`, `lnkd.in/p/…` — the
     pipeline auto-detects post links, extracts every embedded `lnkd.in` link,
